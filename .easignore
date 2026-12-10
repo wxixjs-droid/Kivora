@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+.git/
+.agents/
+dist/
+artifacts/
+.env
+.env.*
+credentials.json
+*.p12
+*.p8
+*.key
+*.mobileprovision

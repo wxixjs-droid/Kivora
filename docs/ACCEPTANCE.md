@@ -1,0 +1,26 @@
+# Acceptance checklist
+All checks pending until actually run. IDs are stable.
+- [ ] UI01: four tabs accessible in each of three navigation modes; no duplicated route state.
+- [ ] UI02: home contains no traffic or profile selector; active card opens Profiles.
+- [ ] UI03: all four button styles display every connection state; cancel pending request.
+- [ ] UI04: incomplete slider gesture restores previous position; no accidental connect.
+- [ ] UI05: reduced motion and haptics settings respected; safe areas and text scaling checked.
+- [ ] P01: favorites reference original; group ordering and collapsed state persist.
+- [ ] P02: tap/long press actions distinct; no ellipsis or pull-to-refresh.
+- [ ] P03: global sorting; name search and combined filters preserve groups.
+- [ ] P04: refresh failure preserves data; successful diff preserves scroll and selection.
+- [ ] P05: removed active profile disconnects and shows exact error; no automatic replacement.
+- [ ] P06: TCP latency unknown/timeout/measured states; mock values labeled.
+- [ ] S01: per-subscription statistics; quota and local counters separate; missing data not zero.
+- [ ] S02: bar/line/area selectable.
+- [ ] T01: seed, themes, fonts, per-tab overrides and presets persist after restart.
+- [ ] T02: import invalid JSON leaves settings unchanged; exported preset contains no secrets.
+- [ ] T03: reset parameter/category/all requires confirmation; saved presets preserved.
+- [ ] T04: only two experimental toggles, default off; cold launch Home unless restore enabled.
+- [ ] T05: auto-connect/reconnect default off; onboarding skip preserves defaults.
+- [ ] T06: notifications defaults correct; diagnostics last; logs redact secrets.
+- [ ] W01: four approved widget layouts and per-widget fields/palette preview.
+- [ ] E01: TypeScript check, lint, unit tests, Expo compatibility check pass.
+- [ ] E02: actual iPhone Expo Go verification by user; no unsupported native import crash.
+- [ ] N01: native capabilities and signing verified separately; no claim of real VPN from mock.
+- [ ] N02: native build and IPA install verified; widget/iCloud/Quick Actions tested on device.

@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Kivora",
+    "slug": "kivora",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "app.xigua7648.gray5696",
+      "buildNumber": "19",
+      "icon": { "light": "./assets/icons/app-light.png", "dark": "./assets/icons/app-dark.png" },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.97ded9eee08a58fc.1"
+        ],
+        "com.apple.developer.networking.networkextension": [
+          "packet-tunnel-provider"
+        ]
+      },
+      "supportsTablet": false
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      ["./plugins/with-kivora-vpn.cjs", { "appGroup": "group.97ded9eee08a58fc.1" }],
+      "expo-font",
+      "expo-sharing",
+      "expo-secure-store"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7837bad0-cd7c-42c0-9f13-21224b9de678"
+      }
+    },
+    "owner": "kefir1"
+  }
+}
