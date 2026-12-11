@@ -20,6 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - run: npx expo prebuild --platform ios --no-install
         env:
           CI: '1'
@@ -27,7 +29,7 @@ jobs:
       - name: Archive device app
         run: |
           set -euo pipefail
-          xcodebuild -workspace ios/Kivora.xcworkspace -scheme Kivora -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$PWD/build/Kivora.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build-ios.log 2>&1 || { tail -n 150 build-ios.log; exit 1; }
+          xcodebuild -workspace ios/Kivora.xcworkspace -scheme Kivora -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$PWD/build/Kivora.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee build-ios.log
           mkdir -p build/unsigned/Payload
           cp -R build/Kivora.xcarchive/Products/Applications/Kivora.app build/unsigned/Payload/
           cd build/unsigned

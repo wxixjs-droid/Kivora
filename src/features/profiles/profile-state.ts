@@ -1,3 +1,5 @@
+import { countryFlag, countryFromName } from '../../adapters/server-country.ts';
+import { supportsTcpProbe } from '../../adapters/tcp-probe.ts';
 export const protocols = ['VLESS', 'VMess', 'Trojan', 'Shadowsocks', 'Hysteria', 'Hysteria 2', 'TUIC', 'WireGuard', 'SOCKS5'] as const;
 export type Protocol = (typeof protocols)[number];
 export type Latency = 'unknown' | 'checking' | 'measured' | 'timeout' | 'error';
@@ -19,7 +21,7 @@ export type Profile = {
 };
 export type Provider = { usedBytes?: number; limitBytes?: number; expiresAt?: number };
 export type Subscription = { id: string; name: string; pinned?: boolean; refreshedAt?: string; provider?: Provider; demo?: boolean; sourceRef?: string };
-export type Filters = { country?: string; protocol?: Protocol; address?: string; subscriptionId?: string };
+export type Filters = { country?: string; protocol?: Protocol; address?: string; subscriptionId?: string; transport?: string; security?: string };
 export type Sort = 'original' | 'ping' | 'name' | 'manual';
 export type ProfilesState = {
   version: 1;
@@ -60,9 +62,10 @@ export function initialProfiles(): ProfilesState {
 
 export function endpointValid(address: string, port: number) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
-  if (!/^(?:[a-z\d][a-z\d.-]*|\[[a-f\d:.]+\])$/i.test(address)) return false;
+  const host = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address;
+  if (!/^(?:[a-z\d][a-z\d.-]*|\[[a-f\d:.]+\])$/i.test(host)) return false;
   try {
-    return !!new URL(`https://${address}:${port}/`).hostname;
+    return !!new URL(`https://${host}:${port}/`).hostname;
   } catch {
     return false;
   }
@@ -128,6 +131,8 @@ export function filterProfiles(profiles: readonly Profile[], query: string, filt
   const visible = profiles.filter((profile) => profile.name.toLocaleLowerCase().includes(name)
     && (!filters.country || profile.country === filters.country)
     && (!filters.protocol || profile.protocol === filters.protocol)
+    && (!filters.transport || profile.transport === filters.transport)
+    && (!filters.security || profile.security === filters.security)
     && (!filters.subscriptionId || (profile.subscriptionId ?? 'local') === filters.subscriptionId)
     && (!address || profile.address.toLowerCase().includes(address)));
   if (sort === 'ping') visible.sort((a, b) => (a.latency ?? Infinity) - (b.latency ?? Infinity));
@@ -152,7 +157,14 @@ export function recoverProfiles(json: string | null): ProfilesState {
     const profiles = raw.profiles.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string'
       && typeof p.address === 'string' && protocols.includes(p.protocol) && endpointValid(p.address, p.port)
       && (p.subscriptionId === null || ids.has(p.subscriptionId)))
-      .map((profile) => profile.latencyStatus === 'checking' ? { ...profile, latencyStatus: 'unknown' as const } : profile);
+      .map((profile) => {
+        const inferred = countryFromName(profile.name);
+        const country = profile.country ?? inferred.country;
+        const noLatency = !supportsTcpProbe(profile.protocol);
+        return { ...profile, country, flag: profile.flag || countryFlag(country) || inferred.flag,
+          ...(noLatency ? { latency: undefined, measuredAt: undefined, latencyStatus: 'unknown' as const }
+            : profile.latencyStatus === 'checking' ? { latencyStatus: 'unknown' as const } : {}) };
+      });
     return cleanup({
       version: 1, profiles, subscriptions, selectedId: typeof raw.selectedId === 'string' ? raw.selectedId : null,
       favoriteIds: strings(raw.favoriteIds), hiddenIds: strings(raw.hiddenIds), collapsed: strings(raw.collapsed),

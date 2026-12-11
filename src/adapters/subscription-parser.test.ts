@@ -60,6 +60,20 @@ test('RAW Reality and gRPC VMess preserve transport parameters', () => {
 });
 
 test('HTTPUpgrade stores host in the sing-box host field', () => {
-  const [upgrade] = parseSubscription(link.replace('#Example', '&type=httpupgrade&host=front.example&path=%2Fedge#Example'));
+  const [upgrade] = parseSubscription(link.replace('&flow=xtls-rprx-vision', '').replace('#Example', '&type=httpupgrade&host=front.example&path=%2Fedge#Example'));
   deepEqual(upgrade.outbound.transport, { type: 'httpupgrade', path: '/edge', host: 'front.example' });
+});
+
+test('unsupported JSON servers cannot silently delete existing profiles during refresh', () => {
+  const valid = parseSubscription(link)[0].outbound;
+  throws(() => parseSubscription(JSON.stringify({ outbounds: [valid, { type: 'any-unknown-proxy', server: 'edge.example', server_port: 443 }] })), /неподдерживаемый/);
+  throws(() => parseSubscription(JSON.stringify({ outbounds: [{ ...valid, detour: 'other-proxy' }] })), /Цепочка/);
+  throws(() => parseSubscription(JSON.stringify({ outbounds: [{ protocol: 'vless', settings: {} }] })), /Xray/);
+});
+
+test('invalid JSON never exposes source excerpts or credentials in its error', () => {
+  const secret = 'SYNTHETIC_PRIVATE_PASSWORD';
+  try { parseSubscription('{"password":"' + secret + '" broken'); }
+  catch (error) { ok(error instanceof Error); equal(error.message.includes(secret), false); }
+  throws(() => parseSubscription(JSON.stringify({ outbounds: [{ type: 'tuic', server: 'edge.example', server_port: 443, uuid: 'invalid', password: 'synthetic' }] })), /UUID/);
 });

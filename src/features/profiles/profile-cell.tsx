@@ -38,7 +38,7 @@ export function ProfileCell({ profile, preferences: p, selected, bulk, last, onS
         </View>}
         <View style={grid ? { alignSelf: 'stretch' } : shared.flex}>
           <Text strong={selected} numberOfLines={p.nameLines} style={{ color: tint }}>{profile.name}</Text>
-          {p.showProtocol && <Text variant="caption" muted>{profile.protocol}</Text>}
+          {p.showProtocol && <Text variant="caption" muted>{[profile.protocol, profile.transport, profile.security].filter(Boolean).join(' · ')}</Text>}
         </View>
         <View style={[shared.row, grid && { alignSelf: 'stretch' }]}>
           {p.showLatency && <View style={shared.row}>{profile.latencyStatus === 'checking' ? <ActivityIndicator size="small" color={colors.primary} /> : <>

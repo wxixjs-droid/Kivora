@@ -7,7 +7,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.xigua7648.gray5696",
-      "buildNumber": "20",
+      "buildNumber": "21",
       "icon": { "light": "./assets/icons/app-light.png", "dark": "./assets/icons/app-dark.png" },
       "entitlements": {
         "com.apple.security.application-groups": [

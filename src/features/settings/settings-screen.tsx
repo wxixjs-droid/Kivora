@@ -275,6 +275,7 @@ export function SettingsScreen({ model, notify, diagnosticsRequest, logs, onClea
           <Text variant="caption" muted>{Platform.OS} · {Platform.Version}</Text></Surface>
         <Surface><Text strong>Что нового</Text>
           <Text muted variant="label">Импорт больших подписок, поиск с превращением кнопки, соединённые группы профилей и настройки VPN.</Text></Surface>
+        <ActionRow icon="code-slash-outline" label="Исходный код Kivora" onPress={() => void Linking.openURL('https://github.com/wxixjs-droid/Kivora').catch(() => notify('Не удалось открыть GitHub'))} />
         <Surface><Text strong>Хранение данных</Text>
           <Text muted variant="label">Ключи серверов и адреса подписок сохраняются в защищённом хранилище устройства. Пресеты оформления содержат визуальные настройки.</Text></Surface>
         <ActionRow icon="document-text-outline" label="sing-box · GPL-3.0-or-later"

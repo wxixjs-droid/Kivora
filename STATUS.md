@@ -282,3 +282,11 @@
 ## VPN import corrections · build 20
 Исправлены RAW/network и serverName алиасы, HTTPUpgrade host, VMess gRPC serviceName и TLS ALPN/fingerprint. Новые импорты получают флаги из эмодзи/названий стран и городов провайдера; неизвестные страны не угадываются. Typecheck и lint прошли, 60 тестов прошли. Проверка UDP через outbound, Xray-core и XHTTP ещё не реализованы; iPhone не проверен. Отправляется полная сборка GitHub Actions.
 
+## Build 21 · углублённая проверка и улучшение VPN-конфигуратора
+- Выполнено: Xray JSON -> sing-box для поддерживаемых серверов (старые vnext/servers и современные плоские settings); расширенная ручная форма Host/path/gRPC serviceName/ALPN/fingerprint/flow/Hysteria2 Salamander; транспорт/защита в списке и комбинируемые фильтры; динамические страны; миграция флагов; сохранение IPv6 при загрузке; прогресс и отмена TCP; безопасные причины отказа обновления. Дизайн не переделан. Источники и границы: docs/VPN-IMPROVEMENTS-BUILD21.md.
+- Проверено: npm run typecheck; npm run lint (0 предупреждений); npm test (72/72); npx expo export --platform ios --output-dir .expo/verify-build21-final; sing-box 1.14.0 check для 10 синтетических конфигураций через scripts/verify-proxy-configs.ts. Это проверка конфигов, не реальных соединений/iPhone.
+- Build 20 GitHub: success, IPA скачан в artifacts/github-build20 и проверен scripts/verify-ipa.py (29.86 MiB, SHA256 3B609308D753E3E5065F0621F2A29ED29032BC4C0F573443B8CDE29535F3F071).
+- CI build 21: добавлены lint/tests, потоковый лог xcodebuild; отправляется полная unsigned нативная сборка. Рабочие bundle IDs/App Group сохранены. Факт успеха build 21 будет проверяться отдельно.
+- Ограничения: iPhone/клавиатура/реальные серверы не проверены; USB не подключался. Не реализованы отдельное ядро Xray-core, XHTTP и реальный UDP/outbound latency. Перевод JSON импортирует серверы, не исходные глобальные маршруты/цепочки. Автоматизация остаётся приостановленной.
+- Следующий этап: получить результат сборки и проверить импорт/подключение реальных сочетаний на iPhone; затем безопасный outbound URL-test внутри PacketTunnel.
+

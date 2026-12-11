@@ -85,3 +85,30 @@ test('reading an older snapshot discards dangling profile references', () => {
   deepEqual(after.favoriteIds, ['demo-frankfurt'])
   equal(after.version, 1)
 })
+
+test('existing server flags migrate without losing IDs, favorite selection or hidden state', () => {
+  const before = initialProfiles();
+  before.profiles[0] = { ...before.profiles[0], country: undefined, flag: undefined };
+  before.selectedId = before.profiles[0].id;
+  const after = recoverProfiles(JSON.stringify(before));
+  equal(after.profiles[0].flag, '🇩🇪');
+  equal(after.selectedId, before.selectedId);
+  deepEqual(after.favoriteIds, before.favoriteIds);
+  deepEqual(after.hiddenIds, before.hiddenIds);
+});
+
+test('IPv6 imported without brackets survives refresh and persistence', () => {
+  const before = initialProfiles();
+  const profile = { ...before.profiles[0], address: '2001:db8::1' };
+  const after = applySubscriptionRefresh(before, 'main', [profile], '2026-01-02T03:04:00Z');
+  ok(after);
+  equal(recoverProfiles(JSON.stringify(after)).profiles.find(item => item.id === profile.id).address, '2001:db8::1');
+});
+
+test('transport and protection filters combine with protocol without mutating profiles', () => {
+  const profiles = initialProfiles().profiles.map((p, index) => ({ ...p, transport: index === 0 ? 'grpc' : 'TCP', security: index === 0 ? 'TLS' : 'REALITY' }));
+  const result = filterProfiles(profiles, '', { protocol: 'VLESS', transport: 'grpc', security: 'TLS' }, 'original', []);
+  equal(result.length, 1);
+  equal(result[0].id, profiles[0].id);
+  equal(profiles.length, initialProfiles().profiles.length);
+});

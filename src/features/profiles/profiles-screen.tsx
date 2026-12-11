@@ -20,11 +20,15 @@ import { profileRows, profileRowLayouts, selectedRowIndex, type ProfileRow as Ro
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useMotionValue } from '../../design/motion';
 import { supportsTcpProbe } from '../../adapters/tcp-probe';
+import { SubscriptionError } from '../../adapters/subscription-error';
 
 type Menu = 'sort' | 'filters' | 'add' | 'selection' | 'delete' | 'rename'
   | { type: 'profile' | 'group'; id: string };
 const sortOptions: Record<Sort, string> = { original: 'Порядок источника', ping: 'Задержка', name: 'По имени', manual: 'Вручную' };
-const countries: Record<string, string> = { DE: 'Германия', NL: 'Нидерланды', FR: 'Франция', FI: 'Финляндия', PL: 'Польша' };
+function countryName(code: string) {
+  try { return new Intl.DisplayNames(['ru'], { type: 'region' }).of(code) ?? code; }
+  catch { return code; }
+}
 const unavailable = 'Функция пока недоступна';
 const viewabilityConfig = { itemVisiblePercentThreshold: 10 };
 
@@ -48,6 +52,7 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
   const [refresh, setRefresh] = useState<{ completed: number; total: number } | null>(null);
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [failed, setFailed] = useState<string[]>([]);
+  const [failureReasons, setFailureReasons] = useState<Record<string, string>>({});
   const refreshing = useRef(false);
   const latest = useRef(state);
   useEffect(() => { latest.current = state; }, [state]);
@@ -56,6 +61,14 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
   const pingInFlight = useRef(false);
   const pingGeneration = useRef(0);
   const [pinging, setPinging] = useState(false);
+  const [pingProgress, setPingProgress] = useState({ done: 0, total: 0 });
+  const stopPing = () => {
+    pingGeneration.current += 1;
+    pingInFlight.current = false;
+    cancelLatencyChecks();
+    setPinging(false);
+    notify('Проверка TCP отменена. Полученные результаты сохранены.');
+  };
   const vpnBusyRef = useRef(vpnBusy);
   useEffect(() => {
     vpnBusyRef.current = vpnBusy;
@@ -64,7 +77,6 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
     pingGeneration.current += 1;
     pingInFlight.current = false;
     // Synchronize progress with cancellation of the external probe operation.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPinging(false);
   }, [vpnBusy]);
   useEffect(() => {
@@ -88,15 +100,18 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
     const selected = new Set(ids);
     const requested = latest.current.profiles.filter((profile) => selected.has(profile.id));
     const targets = requested.filter((profile) => supportsTcpProbe(profile.protocol));
+    setPingProgress({ done: 0, total: targets.length });
     const skipped = new Set(requested.filter((profile) => !supportsTcpProbe(profile.protocol)).map(({ id }) => id));
     if (skipped.size) setValue((previous) => ({ ...previous, profiles: previous.profiles.map((profile) =>
       skipped.has(profile.id) ? { ...profile, latency: undefined, latencyStatus: 'unknown', measuredAt: undefined } : profile) }));
     const results = new Map<string, number | null>();
     let next = 0;
     let lastFlush = 0;
+    let completed = 0;
     const flush = () => {
       if (generation !== pingGeneration.current || vpnBusyRef.current) return;
       if (!results.size) return;
+      setPingProgress({ done: completed, total: targets.length });
       const batch = new Map(results);
       results.clear();
       setValue((previous) => ({ ...previous, profiles: previous.profiles.map((profile) => {
@@ -111,6 +126,8 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
       while (next < targets.length && generation === pingGeneration.current && !vpnBusyRef.current) {
         const item = targets[next++];
         const latency = await measureLatency(item.address, item.port, preferences.vpn.pingTimeout).catch(() => null);
+        if (generation !== pingGeneration.current || vpnBusyRef.current) return;
+        completed += 1;
         results.set(item.id, latency);
         if (Date.now() - lastFlush >= 750) flush();
       }
@@ -144,8 +161,10 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
             : subscription?.demo && fixture.length ? { profiles: fixture, provider: subscription.provider } : null;
           if (!incoming) throw new Error('Subscription unavailable');
           setValue((previous) => applySubscriptionRefresh(previous, id, incoming.profiles, new Date().toISOString(), incoming.provider ?? null) ?? previous);
-        } catch {
+        } catch (error) {
           unsuccessful.push(id);
+          setFailureReasons(previous => ({ ...previous, [id]: error instanceof SubscriptionError
+            ? error.message : 'Не удалось обновить подписку. Прежние профили сохранены.' }));
         }
         count += 1;
         setRefresh(count < ids.length ? { completed: count, total: ids.length } : null);
@@ -337,6 +356,9 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
         {failed.length > 0 && !refresh && <View style={{ paddingHorizontal: space + 4, paddingBottom: 8 }}>
           <Surface style={{ backgroundColor: colors.errorContainer }}>
             <Text variant="label" style={{ color: colors.onErrorContainer }}>Не обновлено подписок: {failed.length}</Text>
+            {failed.slice(0, 3).map(id => <Text key={id} variant="caption" style={{ color: colors.onErrorContainer }}>
+              {state.subscriptions.find(item => item.id === id)?.name}: {failureReasons[id] ?? 'Нет подключения к интернету'}
+            </Text>)}
             <View style={shared.row}><Button label="Повторить" variant="plain" onPress={() => startRefresh(failed)} />
               <Button label="Закрыть" variant="plain" onPress={() => setFailed([])} /></View>
           </Surface>
@@ -401,8 +423,9 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
           <Button label="К выбранному" icon={(selectedIndex >= 0 ? selectedIndex : selectedGroupIndex) < visibleRows.first ? 'arrow-up' : 'arrow-down'} onPress={jump} />
         </View>}
         {preferences.showLatency && rows.length > 0 && <Text variant="caption" muted style={{ paddingHorizontal: space + 4, paddingBottom: 8 }}>
-          {pinging ? 'Проверка TCP…' : isDemoRuntime ? 'Задержка TCP · демо' : 'TCP до адреса сервера · не проверка VPN'}
+          {pinging ? `Проверка TCP: ${pingProgress.done}/${pingProgress.total}` : isDemoRuntime ? 'Задержка TCP · демо' : 'TCP до адреса сервера · не проверка VPN'}
         </Text>}
+        {pinging && <Button label="Остановить проверку TCP" variant="plain" onPress={stopPing} />}
       </>}
 
       {menu === 'add' && <ProfileImport onClose={close} notify={notify} onPrepared={({ profiles, subscription }) => {
@@ -422,11 +445,19 @@ export function ProfilesScreen({ model, preferences, onSelect, onOpenStatistics,
         </>}
         {menu === 'filters' && <>
           <Text strong>Страна</Text>
-          <View style={shared.wrap}>{Object.entries(countries).map(([id, name]) => <Chip key={id} title={name}
+          <View style={shared.wrap}>{[...new Set(state.profiles.map(item => item.country).filter((code): code is string => !!code))].sort().map((id) => <Chip key={id} title={countryName(id)}
             selected={filters.country === id} onPress={() => setFilters({ ...filters, country: filters.country === id ? undefined : id })} />)}</View>
           <Text strong>Протокол</Text>
           <View style={shared.wrap}>{protocols.map((kind) => <Chip key={kind} title={kind} selected={filters.protocol === kind}
             onPress={() => setFilters({ ...filters, protocol: filters.protocol === kind ? undefined : kind })} />)}</View>
+          {(['transport', 'security'] as const).map(field => {
+            const values = [...new Set(state.profiles.map(item => item[field]).filter((value): value is string => !!value))];
+            return values.length ? <View key={field} style={{ gap: 8 }}>
+              <Text strong>{field === 'transport' ? 'Транспорт' : 'Защита'}</Text>
+              <View style={shared.wrap}>{values.map(value => <Chip key={value} title={value} selected={filters[field] === value}
+                onPress={() => setFilters({ ...filters, [field]: filters[field] === value ? undefined : value })} />)}</View>
+            </View> : null;
+          })}
           <Text strong>Подписка</Text>
           <View style={shared.wrap}>{[...state.subscriptions, { id: 'local', name: 'Без подписки' }].map(({ id, name }) => <Chip key={id}
             title={name} selected={filters.subscriptionId === id} onPress={() => setFilters({ ...filters, subscriptionId: filters.subscriptionId === id ? undefined : id })} />)}</View>

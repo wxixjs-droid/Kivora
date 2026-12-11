@@ -2,11 +2,12 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Clipboard from 'expo-clipboard';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { ActionRow, Button, Chip, Input, Sheet, Text, type Notify, shared } from '../../components/ui';
 import { endpointValid, protocols, type Profile, type Subscription, type Protocol } from './profile-state';
 import { importSubscription } from '../../adapters/subscriptions';
+import { completeManualConfig, emptyTransportFields } from '../../adapters/manual-config';
 
 export function ProfileImport({ onClose, onPrepared, notify }: {
   onClose: () => void;
@@ -27,16 +28,19 @@ export function ProfileImport({ onClose, onPrepared, notify }: {
   const [publicKey, setPublicKey] = useState('');
   const [shortId, setShortId] = useState('');
   const [method, setMethod] = useState('chacha20-ietf-poly1305');
+  const [fields, setFields] = useState(emptyTransportFields);
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [busy, setBusy] = useState(false);
+  const importing = useRef(false);
 
   async function importText(text: string) {
     if (text.length > 2_000_000) {
       notify('Файл или текст слишком большой');
       return;
     }
-    if (busy) return;
+    if (importing.current) return;
+    importing.current = true;
     setBusy(true);
     try {
       const imported = await importSubscription(text);
@@ -46,18 +50,18 @@ export function ProfileImport({ onClose, onPrepared, notify }: {
     } catch (error) {
       notify(error instanceof SyntaxError ? 'Некорректный формат подписки'
         : error instanceof Error ? error.message : 'Не удалось импортировать подписку');
-    } finally { setBusy(false); setScanned(false); }
+    } finally { importing.current = false; setBusy(false); setScanned(false); }
   }
 
   async function importFile() {
     setBusy(true);
     try {
       const picked = await DocumentPicker.getDocumentAsync({
-        type: ['text/plain', 'application/octet-stream'], copyToCacheDirectory: true,
+        type: ['text/plain', 'application/json', 'application/octet-stream'], copyToCacheDirectory: true,
       });
       if (picked.canceled) return;
       const asset = picked.assets[0];
-      if ((asset.size ?? 0) > 250_000) {
+      if ((asset.size ?? 0) > 2_000_000) {
         notify('Файл или текст слишком большой');
         return;
       }
@@ -98,7 +102,7 @@ export function ProfileImport({ onClose, onPrepared, notify }: {
       }} />)}
     {mode === 'manual' && <>
       <View style={shared.wrap}>{protocols.filter((item) => item !== 'WireGuard' && item !== 'Hysteria').map((item) => <Chip key={item} title={item} selected={item === protocol}
-        onPress={() => setProtocol(item)} />)}</View>
+        onPress={() => { setProtocol(item); setFields(emptyTransportFields); setTransport(''); setSecurity(''); }} />)}</View>
       <Input accessibilityLabel="Название" placeholder="Название" maxLength={100} value={name} onChangeText={setName} />
       <Input accessibilityLabel="Адрес" placeholder="Адрес сервера" value={address} autoCapitalize="none"
         autoCorrect={false} onChangeText={setAddress} />
@@ -112,8 +116,17 @@ export function ProfileImport({ onClose, onPrepared, notify }: {
       <Button label={advanced ? 'Скрыть дополнительные поля' : 'Дополнительные поля'} variant="plain" onPress={() => setAdvanced(!advanced)} />
       {advanced && <>
         <Input accessibilityLabel="Транспорт" placeholder="Транспорт, например tcp" maxLength={32} value={transport} onChangeText={setTransport} />
-        <Input accessibilityLabel="Защита" placeholder="Защита транспорта, например tls" maxLength={32} value={security} onChangeText={setSecurity} />
+        <Input accessibilityLabel="Защита" placeholder="Защита транспорта, например tls" maxLength={32} value={security} onChangeText={(value) => setSecurity(value.toLowerCase().trim())} />
         <Input accessibilityLabel="SNI" placeholder="SNI" value={serverName} onChangeText={setServerName} autoCapitalize="none" />
+        {(['VLESS', 'VMess', 'Trojan'].includes(protocol) ? ['host', 'path', 'serviceName', 'alpn', 'fingerprint', ...(protocol === 'VLESS' ? ['flow'] : [])]
+          : protocol === 'Hysteria 2' ? ['alpn', 'obfsPassword'] : protocol === 'TUIC' ? ['alpn'] : []).map((key) => {
+          const field = key as keyof typeof fields;
+          const label = { host: 'Host', path: 'Путь, например /edge', serviceName: 'Имя сервиса gRPC', flow: 'Flow: xtls-rprx-vision',
+            alpn: 'ALPN через запятую, например h2', fingerprint: 'Fingerprint, например chrome', obfsPassword: 'Пароль Salamander (необязательно)' }[field];
+          return <Input key={field} accessibilityLabel={label} placeholder={label} value={fields[field]}
+            onChangeText={(value) => setFields(previous => ({ ...previous, [field]: value }))}
+            autoCapitalize="none" autoCorrect={false} secureTextEntry={field === 'obfsPassword'} />;
+        })}
         {security === 'reality' && <>
           <Input accessibilityLabel="Публичный ключ Reality" placeholder="Публичный ключ Reality" value={publicKey} onChangeText={setPublicKey} autoCapitalize="none" />
           <Input accessibilityLabel="Short ID" placeholder="Short ID" value={shortId} onChangeText={setShortId} autoCapitalize="none" />
@@ -135,11 +148,8 @@ export function ProfileImport({ onClose, onPrepared, notify }: {
             ...(security === 'reality' ? { utls: { enabled: true, fingerprint: 'chrome' },
               reality: { enabled: true, public_key: publicKey, short_id: shortId } } : {}) };
         }
-        if (transport && transport !== 'tcp') {
-          if (!['ws', 'grpc', 'httpupgrade'].includes(transport)) { notify('Выберите транспорт tcp, ws, grpc или httpupgrade'); return; }
-          outbound.transport = { type: transport };
-        }
-        void importText(JSON.stringify({ outbounds: [outbound] }));
+        try { void importText(completeManualConfig(outbound, transport, fields)); }
+        catch (error) { notify(error instanceof Error ? error.message : 'Проверьте параметры сервера'); }
       }} />
     </>}
     {mode !== 'menu' && <Button label="Назад к способам импорта" variant="plain" onPress={() => setMode('menu')} />}
