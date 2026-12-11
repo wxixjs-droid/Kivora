@@ -1,3 +1,4 @@
+import { countryFromName } from './server-country';
 import { parseSubscription, subscriptionUrl, type ImportedServer } from './subscription-parser';
 import { readSecret, saveSecret } from './secure-config';
 import type { Profile, Protocol, Subscription } from '../features/profiles/profile-state';
@@ -34,7 +35,7 @@ export async function prepareProfiles(servers: ImportedServer[], subscriptionId:
     const saved = match?.secretRef ? await readSecret(match.secretRef).catch(() => null) : null;
     const secretRef = saved === json ? match!.secretRef! : await saveSecret(json);
     profiles[index] = { id, subscriptionId, name: item.name, protocol: item.protocol as Protocol,
-      address: outbound.server, port: outbound.server_port, secretRef, latencyStatus: 'unknown' };
+      address: outbound.server, port: outbound.server_port, ...countryFromName(item.name), secretRef, latencyStatus: 'unknown' };
     }
   };
   const outcomes = await Promise.allSettled(Array.from({ length: Math.min(4, servers.length) }, worker));

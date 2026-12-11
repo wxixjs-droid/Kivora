@@ -278,3 +278,7 @@
 ## GitHub Actions
 Создан публичный репозиторий wxixjs-droid/Kivora, подготовлена полная unsigned iOS сборка macOS с сохранением PacketTunnel и App Group. Проверенные шаблоны секретов в индексе не найдены; файлы подписи и IPA исключены. Первый облачный запуск ещё не подтверждён.
 
+
+## VPN import corrections · build 20
+Исправлены RAW/network и serverName алиасы, HTTPUpgrade host, VMess gRPC serviceName и TLS ALPN/fingerprint. Новые импорты получают флаги из эмодзи/названий стран и городов провайдера; неизвестные страны не угадываются. Typecheck и lint прошли, 60 тестов прошли. Проверка UDP через outbound, Xray-core и XHTTP ещё не реализованы; iPhone не проверен. Отправляется полная сборка GitHub Actions.
+

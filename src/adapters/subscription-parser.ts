@@ -38,7 +38,7 @@ function tls(url: URL, forced = false) {
   if (security && !['tls', 'reality', 'none'].includes(security)) throw new Error('Неподдерживаемая защита транспорта');
   if (!forced && security !== 'tls' && security !== 'reality') return undefined;
   const result: Record<string, unknown> = { enabled: true };
-  const serverName = query.get('sni') || query.get('peer');
+  const serverName = query.get('sni') || query.get('serverName') || query.get('peer');
   if (serverName) result.server_name = serverName;
   if (query.get('alpn')) result.alpn = query.get('alpn')!.split(',');
   if (query.get('fp')) result.utls = { enabled: true, fingerprint: query.get('fp') };
@@ -52,13 +52,13 @@ function tls(url: URL, forced = false) {
 }
 
 function transport(url: URL) {
-  const type = url.searchParams.get('type') || 'tcp';
-  if (type === 'tcp' || type === 'none') return undefined;
+  const type = url.searchParams.get('type') || url.searchParams.get('network') || 'tcp';
+  if (type === 'tcp' || type === 'raw' || type === 'none') return undefined;
   if (type === 'ws' || type === 'httpupgrade') {
     const host = url.searchParams.get('host');
-    return { type, path: url.searchParams.get('path') || '/', ...(host ? { headers: { Host: host } } : {}) };
+    return { type, path: url.searchParams.get('path') || '/', ...(host ? (type === 'httpupgrade' ? { host } : { headers: { Host: host } }) : {}) };
   }
-  if (type === 'grpc') return { type, service_name: url.searchParams.get('serviceName') || '' };
+  if (type === 'grpc') return { type, service_name: url.searchParams.get('serviceName') || url.searchParams.get('service_name') || '' };
   if (type === 'http') return { type, host: (url.searchParams.get('host') || '').split(',').filter(Boolean),
     path: url.searchParams.get('path') || '/' };
   throw new Error('Транспорт ' + type + ' пока не поддерживается');
@@ -72,6 +72,9 @@ function parseLink(text: string): ImportedServer {
     query.searchParams.set('path', data.path || '/');
     if (data.host) query.searchParams.set('host', data.host);
     if (data.sni) query.searchParams.set('sni', data.sni);
+    if (data.fp) query.searchParams.set('fp', data.fp);
+    if (data.alpn) query.searchParams.set('alpn', data.alpn);
+    if (data.net === 'grpc') query.searchParams.set('serviceName', data.path || '');
     if (data.tls === 'tls') query.searchParams.set('security', 'tls');
     const outbound: Outbound = { type: 'vmess', server: data.add, server_port: Number(data.port),
       uuid: data.id, security: data.scy || 'auto', alter_id: Number(data.aid || 0),

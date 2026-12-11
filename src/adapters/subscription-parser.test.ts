@@ -49,3 +49,17 @@ test('VPN routing and tunnel options are applied to the generated configuration'
   ok(config.route.rules.some((rule: { ip_is_private?: boolean }) => rule.ip_is_private));
   deepEqual(config.route.rules.at(-1).domain_suffix, ['example.com', 'second.example']);
 });
+
+test('RAW Reality and gRPC VMess preserve transport parameters', () => {
+  const [raw] = parseSubscription(link.replace('?security=', '?type=raw&security='));
+  equal(raw.outbound.transport, undefined);
+  ok(raw.outbound.tls);
+  const [vmess] = parseSubscription('vmess://' + btoa(JSON.stringify({ add: 'edge.example', port: '443', id: '00000000-0000-4000-8000-000000000001', net: 'grpc', path: 'service', tls: 'tls', alpn: 'h2', fp: 'chrome' })));
+  deepEqual(vmess.outbound.transport, { type: 'grpc', service_name: 'service' });
+  deepEqual((vmess.outbound.tls as Record<string, unknown>).alpn, ['h2']);
+});
+
+test('HTTPUpgrade stores host in the sing-box host field', () => {
+  const [upgrade] = parseSubscription(link.replace('#Example', '&type=httpupgrade&host=front.example&path=%2Fedge#Example'));
+  deepEqual(upgrade.outbound.transport, { type: 'httpupgrade', path: '/edge', host: 'front.example' });
+});
